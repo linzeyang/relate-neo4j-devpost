@@ -1,0 +1,72 @@
+[project]
+name = "cxray"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+    { name = "Zeyang Lin", email = "4020306+linzeyang@users.noreply.github.com" },
+]
+requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Developers",
+    "Natural Language :: English",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.scripts]
+cxray = "cxray:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[project.urls]
+Repository = "https://github.com/linzeyang/relate-neo4j-devpost"
+
+[tool.isort]
+py_version = 312
+profile = "black"
+
+[tool.pyrefly]
+python-version = "3.12"
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["./tests/"]
+python_files = ["test_*.py"]
+console_output_style = "count"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+output-format = "full"
+
+[tool.ruff.format]
+docstring-code-format = true
+docstring-code-line-length = 80
+
+[tool.ruff.lint]
+extend-select = ["Q"]
+ignore = []
+
+[tool.ty.environment]
+root = ["."]
+
+[tool.ty.rules]
+
+[tool.ty.terminal]
+output-format = "full"
