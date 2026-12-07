@@ -11,11 +11,15 @@ from pathlib import Path
 import tree_sitter
 import tree_sitter_c
 
-from cxray.ir import CallSite, CFunc, Extraction, FileInfo, IncludeEdge
+from cxray.ir import CallSite, CFunc, CType, Extraction, FileInfo, IncludeEdge, Macro
 
 ROOTS: tuple[str, ...] = ("Include", "Objects", "Parser", "Python", "Modules")
 
 SOURCE_SUFFIXES: frozenset[str] = frozenset({".c", ".h"})
+
+TYPE_SPECIFIERS: frozenset[str] = frozenset(
+    {"struct_specifier", "union_specifier", "enum_specifier"}
+)
 
 LANGUAGE: tree_sitter.Language = tree_sitter.Language(tree_sitter_c.language())
 
@@ -76,6 +80,9 @@ def extract_tree(corpus_root: Path) -> Extraction:
 
     for path in iter_sources(corpus_root):
         merged.merge(other=extract_file(path, corpus_root, parser=parser))
+
+    merged.types = _unique(merged.types, key=lambda item: item.key)
+    merged.macros = _unique(merged.macros, key=lambda item: item.key)
 
     return merged
 
@@ -172,6 +179,62 @@ def _walk(
                         line=node.start_point[0] + 1,
                     )
                 )
+        elif node.type in TYPE_SPECIFIERS:
+            name_node: tree_sitter.Node | None = node.child_by_field_name("name")
+
+            if name_node is not None:
+                type_name: str = _text(node=name_node)
+                extraction.types.append(
+                    CType(
+                        key=f"{rel}::{type_name}",
+                        name=type_name,
+                        kind=node.type.removesuffix("_specifier"),
+                        file=rel,
+                        line=node.start_point[0] + 1,
+                    )
+                )
+        elif node.type == "type_definition":
+            alias: str | None = _typedef_name(node)
+
+            if alias is not None:
+                extraction.types.append(
+                    CType(
+                        key=f"{rel}::{alias}",
+                        name=alias,
+                        kind="typedef",
+                        file=rel,
+                        line=node.start_point[0] + 1,
+                    )
+                )
+        elif node.type == "preproc_def":
+            object_macro: str | None = _macro_name(node)
+
+            if object_macro is not None:
+                extraction.macros.append(
+                    Macro(
+                        key=f"{rel}::{object_macro}",
+                        name=object_macro,
+                        file=rel,
+                        line=node.start_point[0] + 1,
+                        params=None,
+                    )
+                )
+        elif node.type == "preproc_function_def":
+            function_macro: str | None = _macro_name(node)
+            parameters: tree_sitter.Node | None = node.child_by_field_name("parameters")
+
+            if function_macro is not None:
+                extraction.macros.append(
+                    Macro(
+                        key=f"{rel}::{function_macro}",
+                        name=function_macro,
+                        file=rel,
+                        line=node.start_point[0] + 1,
+                        params=_text(node=parameters)
+                        if parameters is not None
+                        else None,
+                    )
+                )
 
         for child in reversed(node.children):
             stack.append((child, caller_key))
@@ -237,6 +300,49 @@ def _is_static(node: tree_sitter.Node) -> bool:
         child.type == "storage_class_specifier" and _text(node=child) == "static"
         for child in node.children
     )
+
+
+def _typedef_name(node: tree_sitter.Node) -> str | None:
+    """
+    Get the alias introduced by a ``type_definition`` node.
+    """
+
+    declarator: tree_sitter.Node | None = node.child_by_field_name("declarator")
+
+    while declarator is not None and declarator.type not in {
+        "type_identifier",
+        "identifier",
+    }:
+        declarator = declarator.child_by_field_name("declarator")
+
+    return _text(node=declarator) if declarator is not None else None
+
+
+def _macro_name(node: tree_sitter.Node) -> str | None:
+    """
+    Get the name of a ``#define`` node.
+    """
+
+    name: tree_sitter.Node | None = node.child_by_field_name("name")
+    return _text(node=name) if name is not None else None
+
+
+def _unique(rows: list, key) -> list:
+    """
+    Drop rows whose key was already seen, preserving first-seen order.
+    """
+
+    seen: set = set()
+    kept: list = []
+
+    for row in rows:
+        identity = key(row)
+
+        if identity not in seen:
+            seen.add(identity)
+            kept.append(row)
+
+    return kept
 
 
 def _include_target(
