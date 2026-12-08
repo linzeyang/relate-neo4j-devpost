@@ -15,7 +15,7 @@ static PyObject *
 list_sort_impl(PyObject *list, PyObject *keyfunc, int reverse)
 {
     (void)keyfunc;
-    (void)reverse;
+    binarysort((PyObject **)list, (PyObject **)list);
     return list;
 }
 
@@ -63,3 +63,10 @@ PyTypeObject PyList_Type = {
     .tp_repr = (reprfunc)list_repr,
     .tp_methods = list_methods,
 };
+
+PyObject *
+list_repr(PyObject *self)
+{
+    (void)self;
+    return self;
+}
