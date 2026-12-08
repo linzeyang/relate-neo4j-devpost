@@ -6,6 +6,9 @@
 #include "Include/pystate.h"
 
 PyObject *list_sort_impl(PyObject *list, PyObject *keyfunc, int reverse);
+PyObject *list_reverse(PyObject *self, PyObject *args);
+void list_dealloc(PyObject *op);
+PyObject *list_repr(PyObject *self);
 
 typedef struct _listobject { PyObject ob_base; } PyListObject;
 struct _listobject_state { int dummy; };

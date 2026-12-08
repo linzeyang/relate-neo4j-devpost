@@ -50,3 +50,16 @@ int PyList_Check(PyObject *op)
     (void)list_sort_impl(op, op, 0);
     return op != 0;
 }
+
+static PyMethodDef list_methods[] = {
+    {"sort", (PyCFunction)(void(*)(void))list_sort, METH_VARARGS, "sort"},
+    {"reverse", list_reverse, METH_NOARGS, "reverse"},
+};
+
+PyTypeObject PyList_Type = {
+    PyVarObject_HEAD_INIT(&PyType_Type, 0)
+    .tp_name = "list",
+    .tp_dealloc = (destructor)list_dealloc,
+    .tp_repr = (reprfunc)list_repr,
+    .tp_methods = list_methods,
+};
