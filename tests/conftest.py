@@ -22,6 +22,18 @@ def corpus() -> Path:
 
 
 @pytest.fixture(scope="session")
+def db_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Path to a store built once from the fixture corpus."""
+
+    path: Path = tmp_path_factory.mktemp("cli-store") / "cpython.rl"
+    ingest_from_corpus(
+        corpus_root=CORPUS, db_path=path, meta={"tag": "test", "version": "3.15.2"}
+    )
+
+    return path
+
+
+@pytest.fixture(scope="session")
 def db(tmp_path_factory: pytest.TempPathFactory):
     """A read-only connection to a store built from the fixture corpus."""
 

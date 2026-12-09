@@ -72,7 +72,7 @@ def ask(
                 macros=_macro_rows(db, symbol=str(first["name"]), limit=limit)
                 if through_slots
                 else [],
-                note=f"dispatch {first['table']} -> {first['type']}",
+                note="",
             )
 
     functions: list[dict[str, int | str]] = _by_name(
