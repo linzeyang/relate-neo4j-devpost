@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "cxray": {
+      "command": "relate",
+      "args": [
+        "serve",
+        "--mcp",
+        "stdio",
+        "--database",
+        "store/cpython.rl",
+        "--read-only",
+        "--safe"
+      ]
+    }
+  }
+}
