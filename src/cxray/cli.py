@@ -8,6 +8,7 @@ from typing import Any
 import click
 import relate
 from relate.connection import Connection
+from relate.result_summary import ResultSummary
 
 from cxray import __version__, queries
 from cxray.fetch import DEFAULT_TAG, Source, fetch_cpython
@@ -240,6 +241,15 @@ def cypher_cmd(statement: str, database: str, as_json: bool) -> None:
     """Run one read-only Cypher statement."""
 
     with _open(database) as db:
+        summary: ResultSummary = db.classify(statement)
+
+        if summary.query_type != "r":
+            raise CliError(
+                f"statement is not read-only (query_type={summary.query_type}); "
+                "cxray cypher only runs reads",
+                EXIT_REJECTED,
+            )
+
         try:
             rows: list[dict[str, Any]] = [
                 dict(row) for row in db.execute(query=statement, params={})

@@ -44,3 +44,15 @@ def test_storage_locked_maps_to_exit_5(monkeypatch, db_path: Path) -> None:
 def test_missing_store_exits_1_with_hint(capsys, tmp_path: Path) -> None:
     assert main(["stats", "--database", str(tmp_path / "nope.rl")]) == 1
     assert "cxray ingest" in capsys.readouterr().err
+
+
+def test_cypher_rejects_writes_before_running(capsys, db_path: Path) -> None:
+    assert main(["cypher", "CREATE (:Tmp)", "--database", str(db_path)]) == 6
+    assert "read-only" in capsys.readouterr().err
+
+
+def test_cypher_runs_read_statements(capsys, db_path: Path) -> None:
+    statement = "MATCH (n:CFunction) RETURN count(n) AS n"
+
+    assert main(["cypher", statement, "--database", str(db_path)]) == 0
+    assert "n" in capsys.readouterr().out
