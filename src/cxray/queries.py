@@ -75,6 +75,27 @@ def ask(
                 note="",
             )
 
+    if type_part and method_part:
+        fallback: list[dict[str, int | str]] = _by_name(
+            db,
+            label="CFunction",
+            name=f"{type_part}_{method_part}",
+            projection="f.name AS name, f.file AS file, f.line AS line",
+            limit=limit,
+        )
+
+        if fallback:
+            return AskResult(
+                symbol=symbol,
+                kind="method",
+                locations=fallback,
+                callees=callees(db, symbol=str(fallback[0]["name"]), limit=limit),
+                note=(
+                    f"method-table entry is an Argument Clinic macro; "
+                    f"resolved CFunction {type_part}_{method_part}"
+                ),
+            )
+
     functions: list[dict[str, int | str]] = _by_name(
         db,
         label="CFunction",
@@ -194,7 +215,7 @@ def callees(
     return _query(
         db,
         cypher=(
-            "MATCH (f:CFunction)-[r:CALLS]->(g) "
+            "MATCH (f:CFunction)-[r:CALLS]->(g:CFunction) "
             "WHERE f.name = $name OR f.key = $name "
             "RETURN g.name AS name, g.file AS file, r.line AS line "
             "ORDER BY g.file, r.line LIMIT $limit"

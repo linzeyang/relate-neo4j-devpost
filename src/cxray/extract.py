@@ -17,6 +17,26 @@ ROOTS: tuple[str, ...] = ("Include", "Objects", "Parser", "Python", "Modules")
 
 SOURCE_SUFFIXES: frozenset[str] = frozenset({".c", ".h"})
 
+# Preprocessor-heavy files occasionally parse a conditional expression as a
+# function definition; a C keyword is never a function name.
+C_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "if",
+        "else",
+        "for",
+        "while",
+        "do",
+        "switch",
+        "case",
+        "default",
+        "return",
+        "goto",
+        "break",
+        "continue",
+        "sizeof",
+    }
+)
+
 TYPE_SPECIFIERS: frozenset[str] = frozenset(
     {"struct_specifier", "union_specifier", "enum_specifier"}
 )
@@ -143,7 +163,7 @@ def _walk(
         if node.type == "function_definition":
             name: str | None = _function_name(node)
 
-            if name is not None:
+            if name is not None and name not in C_KEYWORDS:
                 caller_key = f"{rel}::{name}"
                 extraction.functions.append(
                     CFunc(

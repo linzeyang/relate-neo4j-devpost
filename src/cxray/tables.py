@@ -27,6 +27,63 @@ SKIPPED_SLOTS: frozenset[str] = frozenset(
     {"tp_name", "tp_methods", "tp_base", "tp_basicsize"}
 )
 
+# Field order of ``struct _typeobject`` in CPython 3.15
+# (``Include/cpython/object.h``), used when a type object is initialised
+# positionally: ``PyList_Type`` writes ``"list", sizeof(...), ...`` with only
+# ``/* tp_name */`` comments, so the slot names come from this order.
+SLOT_ORDER: tuple[str, ...] = (
+    "name",
+    "basicsize",
+    "itemsize",
+    "dealloc",
+    "vectorcall_offset",
+    "getattr",
+    "setattr",
+    "as_async",
+    "repr",
+    "as_number",
+    "as_sequence",
+    "as_mapping",
+    "hash",
+    "call",
+    "str",
+    "getattro",
+    "setattro",
+    "as_buffer",
+    "flags",
+    "doc",
+    "traverse",
+    "clear",
+    "richcompare",
+    "weaklistoffset",
+    "iter",
+    "iternext",
+    "methods",
+    "members",
+    "getset",
+    "base",
+    "dict",
+    "descr_get",
+    "descr_set",
+    "dictoffset",
+    "init",
+    "alloc",
+    "new",
+    "free",
+    "is_gc",
+    "bases",
+    "mro",
+    "cache",
+    "subclasses",
+    "weaklist",
+    "del",
+    "version_tag",
+    "finalize",
+    "vectorcall",
+)
+
+MIN_POSITIONAL_SLOTS: int = 20
+
 
 @dataclass(frozen=True)
 class DispatchEntry:
@@ -128,21 +185,27 @@ def _parse_type_object(
     methods_table: str | None = None
     raw_slots: list[tuple[str, str, int]] = []
 
-    for child in value.children:
-        slot, pair_value, line = _type_pair(node=child)
+    pairs: list[tuple[str | None, tree_sitter.Node | None, int]] = [
+        _type_pair(node=child) for child in value.children
+    ]
+    designated: set[str] = {pair[0] for pair in pairs if pair[0] is not None}
 
-        if slot is None:
-            continue
+    if "tp_name" in designated:
+        for slot, pair_value, line in pairs:
+            if slot is None:
+                continue
 
-        if slot == "tp_name":
-            if pair_value is not None and pair_value.type == "string_literal":
-                type_name = _string_value(node=pair_value)
-        elif slot == "tp_methods":
-            methods_table = _identifier(node=pair_value)
-        elif slot.startswith("tp_") and slot not in SKIPPED_SLOTS:
-            c_func: str | None = _identifier(node=pair_value)
-            if c_func is not None:
-                raw_slots.append((slot, c_func, line))
+            if slot == "tp_name":
+                if pair_value is not None and pair_value.type == "string_literal":
+                    type_name = _string_value(node=pair_value)
+            elif slot == "tp_methods":
+                methods_table = _identifier(node=pair_value)
+            elif slot.startswith("tp_") and slot not in SKIPPED_SLOTS:
+                c_func: str | None = _identifier(node=pair_value)
+                if c_func is not None:
+                    raw_slots.append((slot, c_func, line))
+    else:
+        type_name, methods_table, raw_slots = _positional_type_object(value=value)
 
     if type_name is None:
         return None, [], methods_table
@@ -186,6 +249,59 @@ def _type_pair(
     return None, None, line
 
 
+def _positional_type_object(
+    value: tree_sitter.Node,
+) -> tuple[str | None, str | None, list[tuple[str, str, int]]]:
+    """
+    Read a type initializer whose slots are positional rather than designated.
+
+    CPython 3.15 writes ``PyList_Type`` as ``PyVarObject_HEAD_INIT(...), "list",
+    sizeof(...), ...`` with comment-only slot names, so each element is mapped
+    through ``SLOT_ORDER``. Returns ``(None, None, [])`` when the shape does not
+    look like a full type object.
+    """
+
+    elements: list[tree_sitter.Node] = [
+        child
+        for child in value.children
+        if child.type not in {"{", "}", ",", "comment"}
+    ]
+
+    if elements and "PyVarObject_HEAD_INIT" in _text(node=elements[0]):
+        elements = elements[1:]
+
+    if len(elements) < MIN_POSITIONAL_SLOTS:
+        return None, None, []
+
+    type_name: str | None = None
+    methods_table: str | None = None
+    raw_slots: list[tuple[str, str, int]] = []
+
+    for field, element in zip(SLOT_ORDER, elements):
+        line: int = element.start_point[0] + 1
+
+        if field == "name":
+            if element.type == "string_literal":
+                type_name = _string_value(node=element)
+            continue
+
+        if field == "methods":
+            methods_table = _identifier(node=element)
+            continue
+
+        slot: str = f"tp_{field}"
+
+        if slot in SKIPPED_SLOTS:
+            continue
+
+        c_func: str | None = _identifier(node=element)
+
+        if c_func is not None:
+            raw_slots.append((slot, c_func, line))
+
+    return type_name, methods_table, raw_slots
+
+
 def _parse_method_table(
     value: tree_sitter.Node, rel: str
 ) -> list[tuple[str, str, int, int]] | None:
@@ -205,23 +321,32 @@ def _parse_method_table(
 
     entries: list[tuple[str, str, int, int]] = []
 
-    for index, element in enumerate(elements):
+    for element in elements:
         items: list[tree_sitter.Node] = [
             child for child in element.children if child.type not in {"{", "}", ","}
         ]
+
+        if items and _text(node=items[0]).strip() == "NULL":
+            break
+
         if len(items) < 2 or items[0].type != "string_literal":
-            return
+            continue
 
         c_func: str | None = _identifier(node=items[1])
 
         if c_func is None:
-            return
+            continue
 
         entries.append(
-            (_string_value(node=items[0]), c_func, index, element.start_point[0] + 1)
+            (
+                _string_value(node=items[0]),
+                c_func,
+                len(entries),
+                element.start_point[0] + 1,
+            )
         )
 
-    return entries
+    return entries or None
 
 
 def _init_name_and_value(

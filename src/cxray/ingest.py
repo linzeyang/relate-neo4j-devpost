@@ -222,7 +222,7 @@ def _node_writes(
                 "signature: row.signature, file: row.file, line: row.line, "
                 "end_line: row.end_line, is_static: row.is_static})"
             ),
-            functions,
+            _dedupe(functions),
         ),
         (
             "CType",
@@ -230,7 +230,7 @@ def _node_writes(
                 "UNWIND $rows AS row CREATE (:CType {key: row.key, name: row.name, "
                 "kind: row.kind, file: row.file, line: row.line})"
             ),
-            types,
+            _dedupe(types),
         ),
         (
             "Macro",
@@ -238,7 +238,7 @@ def _node_writes(
                 "UNWIND $rows AS row CREATE (:Macro {key: row.key, name: row.name, "
                 "file: row.file, line: row.line, params: row.params})"
             ),
-            macros,
+            _dedupe(macros),
         ),
         (
             "ExternalSymbol",
@@ -251,9 +251,33 @@ def _node_writes(
                 "UNWIND $rows AS row CREATE (:DispatchTable {key: row.key, name: row.name, "
                 "kind: row.kind, file: row.file, line: row.line})"
             ),
-            tables + type_slots,
+            _dedupe(tables + type_slots),
         ),
     ]
+
+
+def _dedupe(rows: list[dict]) -> list[dict]:
+    """Keep the first row per ``key``.
+
+    Preprocessor-heavy files (``Python/bytecodes.c``, platform blocks in
+    ``Modules/posixmodule.c``) parse into several function definitions that
+    share one ``file::name`` key. Keeping one node per key stops the
+    ``MATCH … {key: …}`` relationship writers from multiplying edges.
+    """
+
+    seen: set[str] = set()
+    unique: list[dict] = []
+
+    for row in rows:
+        key: str = row["key"]
+
+        if key in seen:
+            continue
+
+        seen.add(key)
+        unique.append(row)
+
+    return unique
 
 
 def _rel_writes(
